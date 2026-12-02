@@ -1,1 +1,36 @@
-
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: 8.5 }
+      - name: Locate project (works with extracted files OR an uploaded .zip)
+        id: loc
+        run: |
+          set -e
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            ROOT="$PWD"
+          else
+            Z=$(find . -maxdepth 3 -iname '*.zip' -not -path './.git/*' | head -n1)
+            [ -z "$Z" ] && { echo "No project or zip found"; exit 1; }
+            mkdir -p /tmp/proj && unzip -q -o "$Z" -d /tmp/proj
+            S=$(find /tmp/proj -name 'settings.gradle*' | head -n1)
+            ROOT=$(dirname "$S")
+          fi
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+      - name: Build debug APK
+        working-directory: ${{ steps.loc.outputs.root }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartLauncher-apk
+          path: ${{ steps.loc.outputs.root }}/app/build/outputs/apk/debug/*.apk
